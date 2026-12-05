@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// 从 android/key.properties 读取自有签名（CI 由 Secrets 生成，本地可选）。
+// 读不到时回落到 debug 签名，保证本地 `flutter build apk` 仍可直接跑通。
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+val hasOwnKeystore = keystorePropertiesFile.exists()
+if (hasOwnKeystore) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
 android {
@@ -23,10 +34,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasOwnKeystore) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // 暂无自有签名，暂用 debug 签名（仅供自建测试安装）
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasOwnKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

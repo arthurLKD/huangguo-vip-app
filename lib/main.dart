@@ -17,7 +17,13 @@ class HuangguoVIPApp extends StatelessWidget {
     return MaterialApp(
       title: '黄果短剧 VIP版',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.amber),
+        // 必须显式指定 brightness，否则 fromSeed 默认生成 light 配色，
+        // 与 ThemeData.brightness 冲突，Flutter 会抛
+        // "ThemeData.brightness does not match ColorScheme.brightness" 断言。
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.amber,
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
         brightness: Brightness.dark,
       ),

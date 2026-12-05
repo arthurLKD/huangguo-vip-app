@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
 
 jobs:
   build-android:
@@ -18,9 +20,9 @@ jobs:
           distribution: 'temurin'
 
       # 关键：stable 通道当前为 Flutter 3.50.x，其 Gradle 插件强制要求 AGP>=9.1.1，
-      # 而本仓库 android/ 脚手架基于 AGP 8.13 / Gradle 9.3.1。
-      # 因此必须钉死一个与本仓库脚手架兼容的 Flutter 版本（3.44.x：AGP 误差下限 8.6.0、Gradle 8.7.0，Dart 3.12 满足 sdk ^3.5.4）。
-      - name: 配置Flutter（固定版本，兼容 AGP 8.13）
+      # 而本仓库 android/ 脚手架基于 AGP 9.0.1 / Gradle 9.1.0。
+      # 因此必须钉死一个兼容版本（3.44.9）。
+      - name: 配置Flutter（固定版本）
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.9'
@@ -30,6 +32,26 @@ jobs:
       - name: 自动写入flutter.sdk到local.properties【关键步骤】
         run: |
           echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+
+      - name: 还原签名密钥（Secrets）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "未配置签名密钥，release 将回落 debug 签名"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=keystore.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+          chmod 600 android/app/keystore.jks android/key.properties
 
       - name: 国内镜像 + 拉依赖
         run: |
@@ -41,12 +63,20 @@ jobs:
       - name: 自动同意安卓SDK证书
         run: yes | flutter doctor --android-licenses || true
 
-      - name: 构建Debug APK
-        run: flutter build apk --debug --split-per-abi
+      - name: 构建Release APK
+        run: flutter build apk --release --split-per-abi
+
+      - name: 校验APK签名与包名
+        run: |
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          ls -lh build/app/outputs/flutter-apk/
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | head -20
+          sha256sum build/app/outputs/flutter-apk/*.apk
 
       - name: 上传APK成品
         uses: actions/upload-artifact@v4
         with:
-          name: Android-Debug-APK
+          name: Android-Release-APK
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
