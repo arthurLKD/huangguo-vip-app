@@ -6,8 +6,18 @@
 - 触发方式：`workflow_dispatch`（手动）+ `push` 到 `main`。
 - **Flutter 固定 3.44.9**（不跟随 `stable` 最新）。原因：Flutter 3.50.x 的 Gradle 插件要求 AGP ≥ 9.1.1，而上游脚手架是 AGP 8.13 / Kotlin 2.1.0，会直接抛
   `DependencyValidationException: Android Gradle Plugin version 8.13.0 is lower than Flutter's minimum supported version of 9.1.1`。
-- 产物：`flutter build apk --debug --split-per-abi`，上传为 Actions Artifact `Android-Debug-APK`
-  （`app-arm64-v8a-debug.apk` / `app-armeabi-v7a-debug.apk` / `app-x86_64-debug.apk`）。
+- 产物：`flutter build apk --release --split-per-abi`，上传为 Actions Artifact `Android-Release-APK`
+  （`app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk` / `app-x86_64-release.apk`）。
+- **为什么改 release**：debug 包内置断言，且每次 CI 用随机 debug 签名导致重装必须卸载。release 关闭断言 + 固定自有签名。
+
+## 1.1 启动崩溃修复（2026-12-05）
+`lib/main.dart` 原代码：
+```dart
+colorScheme: ColorScheme.fromSeed(seedColor: Colors.amber),  // 默认 light
+brightness: Brightness.dark,                                  // 声明 dark
+```
+Flutter 3.44.9 在 `theme_data.dart:424` 断言行 `colorScheme!.brightness == brightness` 失败，启动即红屏。
+修复：给 `fromSeed` 显式传 `brightness: Brightness.dark`。
 
 ## 2. Android 脚手架迁移
 旧 Groovy 脚手架（`android/build.gradle` + `settings.gradle` 用 `buildscript{ classpath ... }`）与新 Flutter Gradle 插件不兼容，
